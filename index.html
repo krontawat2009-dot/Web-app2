@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Outfit Matcher · แยกเฉดสีผิวและจัดชุด</title>
+<meta name="description" content="ถ่ายรูปเก็บเสื้อผ้าพร้อมรหัสสี แล้วใช้ AI จัดลุคจากเสื้อผ้า รองเท้า และเครื่องประดับในตู้">
+<meta name="siteName" property="og:site_name" content="Outfit Matcher">
+<meta name="siteDescription" property="og:description" content="ถ่ายรูปเก็บเสื้อผ้าพร้อมรหัสสี แล้วใช้ AI จัดลุคจากเสื้อผ้า รองเท้า และเครื่องประดับในตู้">
+<meta property="og:title" content="Outfit Matcher · แยกเฉดสีผิวและจัดชุด">
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600&family=Pridi:wght@500;600&family=Pinyon+Script&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="hero wrap">
+  <p class="cap">Smart Wardrobe + IoT</p>
+  <h1 class="script">Outfit Matcher</h1>
+  <p class="sub">จัดชุดจากเสื้อผ้าเก่า ให้ถูกโทนสีผิว ถูกอากาศ</p>
+  <svg class="rail" viewBox="0 0 520 150" role="img" aria-label="ราวแขวนชุดลายจุด">
+    <defs>
+      <pattern id="pd" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.5" fill="#fff" opacity=".9"/></pattern>
+      <symbol id="dr" viewBox="0 0 60 92"><path d="M20 8Q30 20 40 8L46 32 50 84Q30 92 10 84L14 32Z" fill="currentColor" stroke="#5a3a3a" stroke-width="1.6" stroke-linejoin="round"/><path d="M20 8Q30 20 40 8L46 32 50 84Q30 92 10 84L14 32Z" fill="url(#pd)"/></symbol>
+    </defs>
+    <line x1="20" y1="14" x2="500" y2="14" stroke="#5a3a3a" stroke-width="3" stroke-linecap="round"/>
+    <g class="hg" style="animation-delay:0s"><path d="M90 14v-0M90 14q6 0 6 6" fill="none"/><path d="M90 22L66 38H114Z" fill="none" stroke="#5a3a3a" stroke-width="2" stroke-linejoin="round"/><use href="#dr" x="60" y="36" width="60" height="92" style="color:#f4a6c3"/></g>
+    <g class="hg" style="animation-delay:-1s"><path d="M200 22L176 38H224Z" fill="none" stroke="#5a3a3a" stroke-width="2" stroke-linejoin="round"/><use href="#dr" x="170" y="36" width="60" height="92" style="color:#bfe3d0"/></g>
+    <g class="hg" style="animation-delay:-2s"><path d="M310 22L286 38H334Z" fill="none" stroke="#5a3a3a" stroke-width="2" stroke-linejoin="round"/><use href="#dr" x="280" y="36" width="60" height="92" style="color:#d9c7f1"/></g>
+    <g class="hg" style="animation-delay:-3s"><path d="M420 22L396 38H444Z" fill="none" stroke="#5a3a3a" stroke-width="2" stroke-linejoin="round"/><use href="#dr" x="390" y="36" width="60" height="92" style="color:#fbe08a"/></g>
+  </svg>
+  <div class="env">
+    <div class="pill"><b id="tVal">30</b>°C</div>
+    <div class="pill"><b id="hVal">60</b>% ชื้น</div>
+    <div class="pill small" id="extra"></div>
+  </div>
+  <div class="row">
+    <select id="srcSel" aria-label="แหล่งข้อมูลอากาศ"><option value="api">อากาศจริง (API)</option><option value="esp">เซนเซอร์ ESP32</option><option value="sim">จำลอง</option></select>
+    <button class="ghost" id="locBtn">ใช้ตำแหน่งฉัน</button>
+  </div>
+  <div class="small" id="envSrc" style="margin-top:4px"></div>
+  <div id="sim">
+    <label>จำลองอุณหภูมิ <input type="range" id="tSim" min="15" max="40" value="30"></label>
+    <label>จำลองความชื้น <input type="range" id="hSim" min="20" max="100" value="60"></label>
+  </div>
+</header>
+
+<div id="toast" role="status"></div>
+<main class="wrap"><div class="stage" id="stage">
+
+  <section class="pane on" id="p1">
+    <h2>ตู้เสื้อผ้าของฉัน</h2>
+    <div class="addbar">
+      <div class="row">
+        <div><label for="addType">ชนิดเสื้อผ้า</label><select id="addType"></select></div>
+        <div><label for="addAudience">ใช้กับลุค</label><select id="addAudience"></select></div>
+        <div><label for="addCategory">แบบเสื้อผ้า</label><select id="addCategory"></select></div>
+        <div><label for="addPattern">ลวดลาย</label><select id="addPattern"></select></div>
+      </div>
+      <div class="row">
+        <button id="addCamBtn" type="button" disabled>ถ่ายรูป</button>
+        <button class="ghost" id="addPickBtn" type="button" disabled>เลือกรูปจากเครื่อง</button>
+      </div>
+    </div>
+    <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="fPick" accept="image/*" multiple hidden>
+    <p class="small">เลือกรูปได้หลายรูปสำหรับชนิดและลุคเดียวกัน ระบบจะประเมินสีให้ ควรถ่ายบนพื้นเรียบที่สีต่างจากเสื้อผ้า</p>
+    <p class="small wardrobe-status" id="wardrobeStatus" role="status"></p>
+    <button class="ghost" id="wardrobeRetry" type="button" hidden>โหลดตู้เสื้อผ้าอีกครั้ง</button>
+    <a id="wardrobeOpen" class="small" href="/" target="_blank" rel="noopener" hidden>เปิด Outfit Matcher ในแท็บใหม่</a>
+    <div id="wardrobe" class="small">กำลังโหลดตู้เสื้อผ้า…</div>
+    <details style="margin-top:14px"><summary class="small" style="cursor:pointer">เพิ่มด้วยสี (ไม่มีรูป) / ตัวอย่าง / ล้างตู้</summary>
+      <div class="wbox" style="margin-top:8px">
+        <div class="small" style="color:var(--cocoa)">เลือกสี <b id="colorName"></b></div>
+        <div id="swatches"></div>
+        <select id="addColor" hidden></select>
+        <div class="row"><button id="addBtn" disabled>เพิ่มเข้าตู้</button><button class="ghost" id="sampleBtn" disabled>ใส่ตัวอย่าง</button><button class="ghost" id="clearBtn" disabled>ล้างทั้งหมด</button></div>
+      </div>
+    </details>
+    <p class="small">ปิดเว็บแล้วกลับมาเปิดลิงก์เดิมได้ เสื้อผ้าและรูปที่บันทึกไว้จะแสดงในเบราว์เซอร์เดิมที่ยังเก็บคุกกี้ของเว็บ</p>
+    <div class="next"><button data-go="p2">ต่อไป: ดูชุดวันนี้</button></div>
+  </section>
+
+  <section class="pane" id="p2">
+    <h2>Outfit Stylist · จัดชุดให้มีสไตล์</h2>
+    <p class="small">เลือกสไตล์และโอกาส ระบบจะจับคู่จากข้อมูลสี ลวดลาย ทรง ประเภทเสื้อผ้า และชุดเซ็ตที่บันทึกไว้</p>
+    <div class="style-controls">
+      <label for="outfitAudience">จัดชุดสำหรับลุค</label>
+      <select id="outfitAudience"><option value="all">ทุกแบบ</option><option value="men">ผู้ชาย</option><option value="women">ผู้หญิง</option></select>
+      <label for="stylePref">สไตล์ที่อยากได้</label>
+      <select id="stylePref">
+        <option value="แนะนำตามเสื้อผ้าในตู้">แนะนำตามเสื้อผ้าในตู้</option>
+        <option value="Korean casual">Korean Casual</option>
+        <option value="Minimal / Clean">Minimal / Clean</option>
+        <option value="Streetwear">Streetwear</option>
+        <option value="Soft / Sweet">Soft / Sweet</option>
+        <option value="Old Money">Old Money</option>
+        <option value="Preppy">Preppy</option>
+        <option value="Coquette">Coquette</option>
+        <option value="Smart Casual">Smart Casual</option>
+        <option value="Vintage">Vintage</option>
+        <option value="Sporty">Sporty</option>
+      </select>
+      <label for="occasionPref">โอกาสที่จะแต่งไป</label>
+      <select id="occasionPref">
+        <option>ใส่ได้ทุกวัน</option><option>ไปเรียน</option><option>ไปเที่ยว</option>
+        <option>ไปคาเฟ่</option><option>งานกึ่งทางการ</option><option>งานทางการ</option>
+        <option>ออกกำลังกาย</option>
+      </select>
+      <label for="styleNotes">ความชอบเพิ่มเติม (ไม่บังคับ)</label>
+      <input id="styleNotes" type="text" maxlength="180" placeholder="เช่น ชอบเสื้อหลวม ไม่ชอบกระโปรง">
+      <button id="aiStyleBtn" type="button">จัดชุดด้วย AI Stylist</button>
+      <p class="small" id="aiStatus" role="status">AI ใช้ข้อมูลประเภท สี และลวดลายจากการจับคู่ โดยไม่ส่งรูปเสื้อผ้า</p>
+      <details class="small" style="margin-top:8px"><summary style="cursor:pointer">หลักการจัดชุดและแหล่งอ้างอิง</summary>
+        <ul>
+          <li>ใช้สีโทนเดียวกัน (monochromatic), สีข้างเคียง (analogous) และสีตรงข้าม (complementary) โดยคำนึงถึงความสว่างและความสดของสีด้วย — <a href="https://help.getwardrobe.com/latest/items/outfit-principles-color/" target="_blank" rel="noopener">GetWardrobe: Color in outfits</a></li>
+          <li>คู่สีตรงข้ามควรคุมสัดส่วนและความเข้มอ่อน เพื่อให้สีหนึ่งเด่น อีกสีช่วยเสริม — <a href="https://www.vogue.com/article/color-theory-for-clothing" target="_blank" rel="noopener">Vogue: Color theory for clothing</a></li>
+          <li>ชุด co-ord ควรใส่คู่กันก่อน และแยกชิ้นไปมิกซ์กับสีพื้นหรือสีในพาเลตเดียวกันได้ — <a href="https://www.chums.co.uk/blog/how-to-style-coords" target="_blank" rel="noopener">Chums: How to style co-ords</a> และ <a href="https://lagence.com/blogs/how-to-style/mix-and-match-coordinating-sets" target="_blank" rel="noopener">L'AGENCE: Coordinating sets</a></li>
+        </ul>
+      </details>
+    </div>
+    <div id="aiOutfits"></div>
+    <div class="divider"></div>
+    <h3>คำแนะนำจากอากาศ</h3>
+    <div id="result" class="small">เพิ่มเสื้อผ้าเข้าตู้ก่อน</div>
+    <div id="tips"></div>
+  </section>
+
+  <section class="pane" id="p3">
+    <h2>แยกเฉดสีผิว</h2>
+    <p class="small skin-intro">ดูเฉดสีผิวจากอ่อนไปเข้มและอันเดอร์โทนจากภาพถ่ายหน้าตรง</p>
+    <div class="skin-layout">
+      <div class="vwrap">
+        <div class="skin-empty" id="skinEmpty"><strong>จัดใบหน้าให้อยู่กลางภาพ</strong><span class="small">เริ่มจากกล้องหรือเลือกรูปถ่ายหน้าตรง</span></div>
+        <video id="cam" playsinline muted hidden aria-label="ภาพจากกล้อง"></video>
+        <canvas id="skinPhotoPreview" role="img" aria-label="รูปใบหน้าที่เลือก" hidden></canvas>
+        <div id="skinGuide" class="skin-guide" aria-hidden="true" hidden></div>
+      </div>
+      <div>
+        <div class="skin-actions">
+          <button class="ghost" id="camBtn" type="button">เปิดกล้อง</button>
+          <button class="ghost" id="skinPickBtn" type="button">เลือกรูป</button>
+          <button class="ghost" id="flipBtn" type="button" hidden>สลับกล้อง</button>
+          <button id="shotBtn" type="button" disabled>วิเคราะห์เฉดสีผิว</button>
+          <input id="skinFile" type="file" accept="image/*" hidden>
+        </div>
+        <p id="camMsg" class="small skin-status" role="status" aria-live="polite"></p>
+        <p class="small">ใช้แสงธรรมชาติที่สม่ำเสมอ ให้เห็นแก้มทั้งสองข้าง และปิดฟิลเตอร์ รูปใบหน้าประมวลผลในเบราว์เซอร์ของคุณ</p>
+      </div>
+    </div>
+    <section class="shadebox" aria-labelledby="shadeHeading">
+      <h3 id="shadeHeading">เฉดสีผิวจากภาพ</h3>
+      <div id="shadeResult" class="shade-result" hidden>
+        <span id="shadeSwatch" class="shade-swatch" aria-hidden="true"></span>
+        <div>
+          <strong id="shadeName"></strong>
+          <div class="small">สีเฉลี่ยจากแก้มสองข้าง <span id="shadeHex" class="shade-hex"></span></div>
+        </div>
+        <span id="shadeUndertone" class="tone none"></span>
+      </div>
+      <dl id="shadeCheeks" class="shade-cheeks" hidden>
+        <div>
+          <dt>แก้มซ้ายในภาพ</dt>
+          <dd id="shadeCheekLeft" class="shade-hex"></dd>
+        </div>
+        <div>
+          <dt>แก้มขวาในภาพ</dt>
+          <dd id="shadeCheekRight" class="shade-hex"></dd>
+        </div>
+      </dl>
+      <ol id="shadeScale" class="shade-scale" aria-label="ระดับเฉดสีจากอ่อนไปเข้ม"></ol>
+      <p id="shadeHint" class="small">วิเคราะห์ภาพเพื่อดูว่าเฉดที่วัดได้อยู่ช่วงไหน</p>
+    </section>
+    <div class="tonebox">
+      <h3>อันเดอร์โทนสำหรับแนะนำสีเสื้อผ้า</h3>
+      <div>โทนที่ใช้ <span id="tone" class="tone none">ยังไม่ได้เลือก</span></div>
+      <div class="row tone-tools" role="group" aria-label="เลือกโทนสีด้วยตนเอง"><span class="small">เลือกโทนเอง</span><button class="ghost" data-tone="warm" aria-pressed="false">Warm</button><button class="ghost" data-tone="cool" aria-pressed="false">Cool</button><button class="ghost" data-tone="neutral" aria-pressed="false">Neutral</button></div>
+      <p id="paletteHint" class="small">วิเคราะห์ภาพหรือเลือกโทนเองเพื่อดูสีเสื้อผ้าที่แนะนำ</p>
+      <h4 id="paletteHeading" hidden>สีเสื้อผ้าที่แนะนำตามโทนที่ใช้</h4>
+      <ul id="palette" aria-labelledby="paletteHeading" hidden></ul>
+    </div>
+    <p class="small">แสง เมกอัป การตั้งค่ากล้อง และฟิลเตอร์มีผลต่อเฉดสีที่วัดจากภาพ</p>
+    <div class="next"><button data-go="p2">ดูชุดวันนี้</button></div>
+  </section>
+
+  <section class="pane" id="p4">
+    <h2>ตั้งค่า</h2>
+    <label>Blynk Auth Token (เว้นว่าง = ไม่ใช้ ESP32)</label>
+    <input type="password" id="token" autocomplete="off" placeholder="token จาก Blynk">
+    <label>ลิงก์ Apps Script (บันทึกประวัติลง Google Sheets)</label>
+    <input type="text" id="sheetUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    <div class="row" style="margin-top:14px"><button id="saveBtn">บันทึก</button><button class="ghost" id="testBtn">ทดสอบส่งไปชีต</button></div>
+    <p class="small">ระบบจัดชุดใช้สี ลวดลาย ประเภทเสื้อผ้า และทรงจากตู้ของคุณ ส่วนการแยกเฉดสีผิวใช้ภาพจากกล้องหรือรูปที่เลือกและทำงานในเบราว์เซอร์</p>
+  </section>
+
+</div></main>
+
+<nav class="nav" aria-label="เมนู">
+  <button class="on" data-tab="p1">ตู้เสื้อผ้า</button>
+  <button data-tab="p2">ชุดวันนี้</button>
+  <button data-tab="p3">โทนสีผิว</button>
+  <button data-tab="p4">ตั้งค่า</button>
+</nav>
+
+<script type="module" src="/wardrobe.js"></script>
+</body>
+</html>
